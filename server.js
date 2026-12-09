@@ -1,7 +1,9 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const backend=require('./backend');
+const workspace=backend.createWorkspace();
 const port=Number(process.env.PORT||process.env.SERVER_PORT||3000);
-const files={'/':'index.html','/index.html':'index.html','/logo.svg':'logo.svg','/artists.json':'artists.json','/LICENSE-artist-data.txt':'LICENSE-artist-data.txt','/extras.js':'extras.js'};
+const files={'/':'index.html','/index.html':'index.html','/logo.svg':'logo.svg','/artists.json':'artists.json','/LICENSE-artist-data.txt':'LICENSE-artist-data.txt','/extras.js':'extras.js','/workspace-client.js':'workspace-client.js'};
 const json=(req,res,status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:JSON.stringify(obj))};
 const norm=x=>String(x??'').trim().toLowerCase();
 const artists=JSON.parse(fs.readFileSync(path.join(__dirname,'artists.json'),'utf8'));
@@ -16,11 +18,26 @@ function loadShared(key,epic){
  }catch(e){console.error(key+': '+e.message);return null}
 }
 const owners=loadShared('QUIETMAP_OWNER_FILE',false),epics=loadShared('QUIETMAP_EPIC_FILE',true);
-const server=http.createServer((req,res)=>{
+const server=http.createServer(async (req,res)=>{
  let url;try{url=new URL(req.url,'http://localhost')}catch{return json(req,res,400,{error:'Invalid URL'})}
  const pathname=url.pathname;res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+ if(pathname==='/api/workspace'||pathname==='/api/solve'||pathname==='/api/trade'){
+  try{
+   if(!['GET','POST'].includes(req.method))return json(req,res,405,{error:'Method not allowed'});
+   if(req.method==='POST'&&(!backend.sameOrigin(req)||!String(req.headers['content-type']||'').startsWith('application/json')))return json(req,res,403,{error:'Same-origin JSON requests only'});
+   if(!workspace.allow('api:'+String(req.socket.remoteAddress),240))return json(req,res,429,{error:'Too many requests'});
+   if(pathname==='/api/workspace'){
+    const id=workspace.session(req,res);
+    if(req.method==='GET'){let d=workspace.read(id);return json(req,res,200,{...d,summary:backend.summary(d.collection)})}
+    return json(req,res,200,workspace.update(id,await backend.body(req)));
+   }
+   if(req.method!=='POST')return json(req,res,405,{error:'POST required'});
+   const b=await backend.body(req,128*1024);
+   return json(req,res,200,pathname==='/api/solve'?backend.solve(artists,b):backend.trade(b));
+  }catch(e){return json(req,res,e.status||400,{error:e.status||!['EACCES','ENOSPC','EIO','ENOENT'].includes(e.code)?e.message:'Server storage unavailable'})}
+ }
  if(!['GET','HEAD'].includes(req.method)){res.setHeader('Allow','GET, HEAD');return json(req,res,405,{error:'Method not allowed'})}
- if(pathname==='/api/health')return json(req,res,200,{status:'ok',version:'0.3.0',artistCount:artists.length,liveSoundmapData:false,sharedOwners:!!owners,sharedEpics:!!epics});
+ if(pathname==='/api/health')return json(req,res,200,{status:'ok',version:'0.4.0',persistentWorkspace:true,serverSolver:true,artistCount:artists.length,liveSoundmapData:false,sharedOwners:!!owners,sharedEpics:!!epics});
  if(pathname==='/api/artists'){const q=norm(url.searchParams.get('q')).slice(0,120),genre=norm(url.searchParams.get('genre'));const matches=artists.filter(a=>norm(a.name).includes(q)&&(!genre||norm(a.genre)===genre));return json(req,res,200,{source:'community snapshot',total:matches.length,artists:matches.slice(0,100)})}
  if(pathname==='/api/owners'||pathname==='/api/epics'){
   const epic=pathname.endsWith('epics'),data=epic?epics:owners;
