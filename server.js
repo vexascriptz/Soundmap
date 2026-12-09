@@ -21,7 +21,7 @@ const owners=loadShared('QUIETMAP_OWNER_FILE',false),epics=loadShared('QUIETMAP_
 const server=http.createServer(async (req,res)=>{
  let url;try{url=new URL(req.url,'http://localhost')}catch{return json(req,res,400,{error:'Invalid URL'})}
  const pathname=url.pathname;res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
- if(pathname==='/api/workspace'||pathname==='/api/solve'||pathname==='/api/trade'){
+ if(pathname==='/api/workspace'||pathname==='/api/solve'||pathname==='/api/trade'||pathname==='/api/price-book'||pathname==='/api/checklist'||pathname==='/api/apply-prices'){
   try{
    if(!['GET','POST'].includes(req.method))return json(req,res,405,{error:'Method not allowed'});
    if(req.method==='POST'&&(!backend.sameOrigin(req)||!String(req.headers['content-type']||'').startsWith('application/json')))return json(req,res,403,{error:'Same-origin JSON requests only'});
@@ -31,8 +31,10 @@ const server=http.createServer(async (req,res)=>{
     if(req.method==='GET'){let d=workspace.read(id);return json(req,res,200,{...d,summary:backend.summary(d.collection)})}
     return json(req,res,200,workspace.update(id,await backend.body(req)));
    }
-   if(req.method!=='POST')return json(req,res,405,{error:'POST required'});
+   if(req.method!=='POST'&&pathname!=='/api/price-book')return json(req,res,405,{error:'POST required'});
+   if(pathname==='/api/price-book'){if(req.method!=='GET')return json(req,res,405,{error:'GET required'});const id=workspace.session(req,res);return json(req,res,200,{groups:backend.priceGroups(workspace.read(id).prices)})}
    const b=await backend.body(req,128*1024);
+   if(pathname==='/api/checklist'||pathname==='/api/apply-prices'){const id=workspace.session(req,res);return json(req,res,200,pathname==='/api/checklist'?backend.checklist(workspace.read(id),b):workspace.apply(id,b))}
    return json(req,res,200,pathname==='/api/solve'?backend.solve(artists,b):backend.trade(b));
   }catch(e){return json(req,res,e.status||400,{error:e.status||!['EACCES','ENOSPC','EIO','ENOENT'].includes(e.code)?e.message:'Server storage unavailable'})}
  }
