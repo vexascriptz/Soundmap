@@ -1,40 +1,36 @@
-# Quietmap v0.4
-Independent, unofficial Soundmap companion. Not affiliated with Soundmap.
+# Quietmap 0.5
+Unofficial fan tools, not affiliated with Soundmap.
 
-## Run on Daki
-Node.js 18+, no dependencies. Keep the existing Git Deploy connection to main and startup command `node server.js`. PORT or SERVER_PORT selects the allocated port (default 3000). Use the public Daki URL rather than GitHub Pages for full functionality.
+## Deployment
+Keep the existing Daki Git Deploy connection to main and startup command `node server.js`. Node 18+; no dependencies. Use Daki's public URL. PORT or SERVER_PORT selects the port (default 3000). No Discord bot.
 
-## Persistent server workspaces
-The server stores separate anonymous workspaces as private JSON files with atomic replacement and revision conflict checks. A random HttpOnly, SameSite=Strict cookie identifies each browser. There is no account login, cross-device sync, or public user profile. No Soundmap credentials are required. Clearing cookies loses access to the workspace, so export backups first. Old local data can be explicitly migrated in settings; original local data is retained.
+## Four tools
+- Artist Guesser: 900 bundled community artist records, live server search, six tappable clue tiles, rank arrows, next-guess suggestions, history and undo. Popularity down means a larger rank number, unlike debut year. Optional screenshot OCR is local and experimental; colors and arrows need manual confirmation.
+- Collection Value: type a username; the server looks up and estimates the indexed collection. Missing prices and incomplete collections are explicitly identified.
+- Song Finder: search shared song ownership records, with optional filters.
+- Epic Finder: search numbered records, with optional filters. External Soundmap.lol link remains available.
 
-Set QUIETMAP_DATA_DIR to a durable writable directory outside the checkout that your Daki deployment does not wipe. Default: .quietmap-data inside the server user's home. Persistence across redeployments depends on Daki retaining this directory. Never commit data files to this public repository. Only explicitly listed static assets are served.
+The previous trade calculator, wishlist, personal price book and collection checker are removed from navigation and public API. Old private server files are not deleted.
 
-## Server-powered tools
-- Artist solver: bundled 900-artist community dataset, clue history, next-guess ranking, manual stat corrections and popularity filtering. Snapshot data is not guaranteed current.
-- Collection valuation: server calculates totals and rarity breakdowns; collection records and estimates are saved to server.
-- Wishlist and price book: saved to server; price aggregation and standard-rarity price autofill happen on server.
-- Trade calculator and collection checklist: server-side calculations.
-- Backup and restore: export/import private workspace data.
-- Screenshot reader: experimental client-side OCR, with manually confirmed feedback. The screenshot is not sent to the Quietmap server.
-- Epic and ownership searches: shared authorized snapshot endpoints or local file import. Soundmap.lol is an external reference. No live Soundmap data is currently connected.
+## Automatic catalog source
+There is no verified official public Soundmap developer API. The archived unofficial wrapper is not a configured or verified integration. The catalog server accepts an authorized opt-in source instead, and refreshes automatically. No user needs to import a file or provide Soundmap credentials in the UI.
+
+Set ONE source on the dedicated Daki server:
+- QUIETMAP_CATALOG_URL: HTTPS endpoint of a provider that explicitly permits this use. Optional QUIETMAP_CATALOG_TOKEN in server environment, never GitHub. Refreshes every five minutes, no redirects.
+- QUIETMAP_CATALOG_FILE: path to authorized JSON snapshot outside public web root; changes checked every 15 seconds. QUIETMAP_OWNER_FILE is accepted as a legacy alias.
+- Optional QUIETMAP_EPIC_FILE for separately authorized epic data.
+
+Schema:
+```json
+{"publicationAuthorized":true,"source":"Authorized provider","updatedAt":"2026-12-08","completeCollections":["example"],"records":[{"publicShare":true,"owner":"example","artist":"Example artist","song":"Example song","rarity":"Rare","price":400}]}
+```
+Example values are fictional. Include only records whose publication has been authorized. price is an optional nonnegative integer estimated in-game coins, number is an optional positive integer for numbered epics. completeCollections must include only usernames whose entire collection is actually represented. No private identifiers, location data, credentials or private collections. No feed means unavailable, not zero value. Do not configure unauthorized scraping or app-token extraction.
 
 ## API
-GET /api/health — backend status.
-GET /api/artists — read-only community artist search.
-GET /api/workspace — initialize/read private workspace.
-POST /api/workspace — validated record replacement using current revision.
-POST /api/solve — artist clue solving.
-POST /api/trade — trade math.
-GET /api/price-book — private aggregated price records.
-POST /api/apply-prices — apply eligible price estimates.
-POST /api/checklist — compare track list with private collection.
-GET /api/owners and /api/epics — authorized opt-in snapshots only.
+GET /api/health, /api/artists?q=, /api/valuation?username=, /api/owners?q=, /api/epics?q=; POST /api/solve with rounds and ignorePop. Search uses 50 results per page. No workspace login or manual setup in the UI.
 
-## Optional shared snapshots
-Set QUIETMAP_OWNER_FILE or QUIETMAP_EPIC_FILE to a server-side JSON file outside the public web root and restart. File shape: {publicationAuthorized: true, source, updatedAt, records}. Each record must include publicShare: true, artist, song, owner (public display name), rarity, and number for epics. Only publish records with explicit permission. No private identifiers, locations or private collections. Unconfigured endpoints return 503; no fabricated results or live feed.
+## Sources and credits
+Artist dataset reused from https://github.com/smartistguesser/soundmap-artist-guesser (MIT license in LICENSE-artist-data.txt; upstream data blob 4b15da41e7b47ba9f600bdf2e4fa62eaf064bfd2). Alternative solver reference https://github.com/CATninja58/SoundmapSolver. Historical unofficial API reference https://github.com/0xE666/Soundmap-API (archived). Soundmap tools https://soundmap.tools/ has shut down; community epic index https://soundmap.lol/. Interface takes inspiration from Soundmap's native feedback tiles and focused progressive disclosure, with Quietmap artwork and unofficial branding.
 
-## Upstream
-Artist data from https://github.com/smartistguesser/soundmap-artist-guesser, MIT license in LICENSE-artist-data.txt. Original data blob 4b15da41e7b47ba9f600bdf2e4fa62eaf064bfd2. Alternative solver reference: https://github.com/CATninja58/SoundmapSolver. No official public Soundmap developer credential has been verified, and unauthorized automated data access is not supported. Discord bot deferred.
-
-## Verification
-Syntax and pure solver, trade, valuation, price and checklist tests passed in a JavaScript harness. Workspace isolation and revision checks passed against simulated filesystem storage. Daki's actual public URL, proxy behavior and persistence still need live testing. Open the Daki site, check the connection in Data & settings, save a test song, reload, and verify it remains.
+## Checks
+JavaScript syntax, static DOM references, solver exact match/genre normalization and authorized catalog valuation tested in a harness. Browser rendering, real Daki proxy, and external provider connection have not been verified. No live Soundmap feed is configured.
