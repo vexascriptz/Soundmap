@@ -6,7 +6,7 @@ function validate(rows){
  const seen=new Set(),out=[];
  for(const a of rows){
   if(!a||typeof a.name!=='string'||!a.name.trim()||a.name.length>160||!Number.isInteger(a.debut)||a.debut<1800||a.debut>2100||!Number.isInteger(a.popularity)||a.popularity<1||a.popularity>100000||!['members','genre','country','gender'].every(k=>typeof a[k]==='string'&&a[k].length<=100))continue;
-  let key=a.name.trim().toLowerCase();if(seen.has(key))continue;seen.add(key);out.push({name:a.name.trim(),debut:a.debut,popularity:a.popularity,members:a.members,genre:a.genre,country:a.country,gender:a.gender});
+  let key=JSON.stringify([a.name.trim().toLowerCase(),a.debut,a.popularity,a.members,a.genre,a.country,a.gender]);if(seen.has(key))continue;seen.add(key);out.push({name:a.name.trim(),debut:a.debut,popularity:a.popularity,members:a.members,genre:a.genre,country:a.country,gender:a.gender});
  }
  if(out.length<rows.length*.95)throw Error('Too many invalid artist rows');return out;
 }
