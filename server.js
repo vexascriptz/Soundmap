@@ -5,6 +5,7 @@ const port=Number(process.env.PORT||process.env.SERVER_PORT||3000);
 const artistSource=require('./artist-source').createArtistSource({enabled:process.env.QUIETMAP_ARTIST_REFRESH!=='off'});
 const main=catalog.createSource({file:process.env.QUIETMAP_CATALOG_FILE||process.env.QUIETMAP_OWNER_FILE,url:process.env.QUIETMAP_CATALOG_URL,token:process.env.QUIETMAP_CATALOG_TOKEN});
 const epics=catalog.createSource({file:process.env.QUIETMAP_EPIC_FILE,url:process.env.QUIETMAP_EPIC_URL,token:process.env.QUIETMAP_EPIC_TOKEN});
+const prices=catalog.createSource({file:process.env.QUIETMAP_PRICE_FILE,url:process.env.QUIETMAP_PRICE_URL,token:process.env.QUIETMAP_PRICE_TOKEN,parser:catalog.buildPrices});
 const files={'/':'index.html','/index.html':'index.html','/logo.svg':'logo.svg','/app.js':'app.js','/app.css':'app.css','/LICENSE-artist-data.txt':'LICENSE-artist-data.txt'};
 const norm=x=>String(x??'').trim().toLowerCase();
 const json=(req,res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:JSON.stringify(data))};
@@ -21,7 +22,7 @@ const server=http.createServer(async(req,res)=>{
   return json(req,res,200,backend.solve(artistSource.get(),await backend.body(req,128*1024)));
  }
  if(!['GET','HEAD'].includes(req.method))return json(req,res,405,{error:'Method not allowed'});
- if(p==='/api/health')return json(req,res,200,{status:'ok',version:'0.6.0',artistCount:artistSource.get().length,artistData:artistSource.status(),serverSolver:true,catalog:main.status(),epics:epics.status(),liveSoundmapData:false});
+ if(p==='/api/health')return json(req,res,200,{status:'ok',version:'0.6.0',artistCount:artistSource.get().length,artistData:artistSource.status(),serverSolver:true,catalog:main.status(),epics:epics.status(),prices:prices.status(),liveSoundmapData:false});
  if(p==='/api/artists'){
   const q=norm(u.searchParams.get('q')).slice(0,120);
   let rows=artistSource.get().filter(a=>norm(a.name).includes(q)).sort((a,b)=>Number(norm(b.name)===q)-Number(norm(a.name)===q)||Number(norm(b.name).startsWith(q))-Number(norm(a.name).startsWith(q)));
@@ -31,7 +32,7 @@ const server=http.createServer(async(req,res)=>{
   const username=String(u.searchParams.get('username')||'').trim();
   if(!username||username.length>80)return json(req,res,400,{error:'Enter a valid username.'});
   const data=main.get();if(!data)return unavailable(req,res);
-  const result=catalog.valuation(data,username);if(!result)return json(req,res,404,{error:'No shared collection found for this username.'});
+  const result=catalog.valuation(data,username,prices.get());if(!result)return json(req,res,404,{error:'No shared collection found for this username.'});
   return json(req,res,200,result);
  }
  if(p==='/api/owners'||p==='/api/epics'){
