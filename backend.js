@@ -4,12 +4,31 @@ const norm=x=>String(x??'').trim().toLowerCase();
 const fields=['debut','popularity','members','genre','country','gender'];
 const regions=new Map(['CA US BB JM MX HT PR','CO BR AR CL UY VE','GB IE SE NO BE ES NL IS FR IT DE DK PL HR CZ RO RU UA','ZA NG GH MA DZ CD TZ','JP TH ID SG PH KR AM KG IL NP PK TR VN','AU NZ'].flatMap((s,i)=>s.split(' ').map(c=>[c,i])));
 function category(k,a,b){if(a==null||b==null||a===''||b==='')return 'unknown';if(k==='debut'||k==='popularity'){let d=Number(a)-Number(b);if(!Number.isFinite(d))return 'unknown';if(!d)return 'exact';return (Math.abs(d)<=(k==='debut'?5:50)?'near':'far')+(d<0?'Lower':'Higher')}if(k==='genre'){if(norm(a).replace(/[^a-z0-9]/g,'')===norm(b).replace(/[^a-z0-9]/g,''))return 'exact'}else if(norm(a)===norm(b))return 'exact';if(k==='country'){let x=regions.get(String(a).toUpperCase()),y=regions.get(String(b).toUpperCase());return x===undefined||y===undefined?'unknown':x===y?'near':'far'}return 'far'}
-function solve(artists,body){let rounds=body.rounds;if(!Array.isArray(rounds)||rounds.length>6)throw Error('Invalid rounds');const valid=['any','exact','near','far','nearLower','nearHigher','farLower','farHigher'];for(let r of rounds){if(!r||typeof r.name!=='string'||!r.stats||!r.feedback||!fields.every(k=>valid.includes(r.feedback[k])))throw Error('Invalid clue');}
-let data=artists.map(a=>({...a}));for(let r of rounds){let a=data.find(x=>norm(x.name)===norm(r.name));if(a)for(let k of fields){let v=r.stats[k];if((typeof v==='string'||typeof v==='number')&&v!==''&&String(v).length<=100)a[k]=v}}
-let keys=fields.filter(k=>!(k==='popularity'&&body.ignorePop));const candidates=data.filter(a=>rounds.every(r=>(norm(a.name)!==norm(r.name)||keys.every(k=>['exact','any'].includes(r.feedback[k])))&&keys.every(k=>{let f=r.feedback[k],c=category(k,a[k],r.stats[k]);return f==='any'||c==='unknown'||f===c||(['near','far'].includes(f)&&c.startsWith(f))})));
-let best=null,min=Infinity;const sample=candidates.length>350?candidates.filter((_,i)=>i%Math.ceil(candidates.length/350)===0):candidates;
-for(let g of sample){let buckets=new Map();for(let a of candidates){let k=keys.map(k=>category(k,a[k],g[k])).join('|');buckets.set(k,(buckets.get(k)||0)+1)}let score=[...buckets.values()].reduce((s,n)=>s+n*n,0);if(score<min){min=score;best=g}}
-return {total:candidates.length,candidates:candidates.slice(0,100),best};}
+function solve(artists,body){
+ let rounds=body?.rounds;if(!Array.isArray(rounds)||rounds.length>6)throw Error('Invalid rounds');
+ const valid=new Set(['any','exact','near','far','nearLower','nearHigher','farLower','farHigher']);
+ for(let r of rounds){if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>160||!r.stats||!r.feedback||!fields.every(k=>valid.has(r.feedback[k])&&(r.feedback[k]==='any'||(['string','number'].includes(typeof r.stats[k])&&String(r.stats[k]).trim().length>0&&String(r.stats[k]).length<=100))))throw Error('Invalid clue')}
+ let data=artists.map(a=>({...a}));const key=a=>JSON.stringify([norm(a.name),a.debut,norm(a.genre),norm(a.country)]);
+ // Match a specific artist variant, never overwrite every artist sharing a name.
+ for(let r of rounds){const variants=data.filter(a=>norm(a.name)===norm(r.name));let a=variants.length===1?variants[0]:variants.find(x=>key(x)===key({name:r.name,...r.stats}));if(a)for(let k of fields){let v=r.stats[k];if((typeof v==='string'||typeof v==='number')&&v!==''&&String(v).length<=100)a[k]=v}}
+ const keys=fields.filter(k=>!(k==='popularity'&&body.ignorePop));
+ function match(a,r,ks){return ks.every(k=>{let f=r.feedback[k],c=category(k,a[k],r.stats[k]);return f==='any'||c==='unknown'||f===c||(['near','far'].includes(f)&&c.startsWith(f))})}
+ function eligible(ks){return data.filter(a=>rounds.every(r=>match(a,r,ks)))}
+ const candidates=eligible(keys);
+ // Rank all small candidate pools, sample evenly for large pools, and prefer candidates over guesses already played.
+ const seen=new Set(rounds.map(r=>key({name:r.name,...r.stats})));
+ const pool=candidates.filter(a=>!seen.has(key(a)));
+ const sample=pool.length>350?Array.from({length:350},(_,i)=>pool[Math.floor(i*pool.length/350)]):pool;
+ let best=null,min=Infinity;
+ for(let g of sample){let buckets=new Map();for(let a of candidates){let k=keys.map(k=>category(k,a[k],g[k])).join('|');buckets.set(k,(buckets.get(k)||0)+1)}let score=[...buckets.values()].reduce((sum,n)=>sum+n*n,0);if(score<min){min=score;best=g}}
+ if(!best&&candidates.length===1)best=candidates[0];
+ const recovery=[];
+ if(!candidates.length&&rounds.length){
+  for(const k of keys){if(!rounds.some(r=>r.feedback[k]!=='any'))continue;let matches=eligible(keys.filter(x=>x!==k));if(matches.length)recovery.push({field:k,total:matches.length})}
+  recovery.sort((a,b)=>a.total-b.total);
+ }
+ return {total:candidates.length,candidates:candidates.slice(0,100),best,recovery};
+}
 function str(v,n){if(typeof v!=='string'||!v.trim())throw Error('Missing text field');return v.trim().slice(0,n)}
 function price(v){if(v===null||v===undefined||v==='')return null;if(typeof v!=='number'&&typeof v!=='string')throw Error('Invalid price');let n=Number(v);if(!Number.isSafeInteger(n)||n<0||n>1e11)throw Error('Invalid price');return n}
 function song(x){if(!x||typeof x!=='object')throw Error('Invalid song');return {artist:str(x.artist,120),song:str(x.song,120),rarity:str(x.rarity||'Other',40),price:price(x.price)}}
